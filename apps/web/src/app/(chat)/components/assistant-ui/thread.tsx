@@ -10,6 +10,7 @@ import {
   ThreadPrimitive,
 } from "@assistant-ui/react";
 import {
+  AlertCircleIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
@@ -17,13 +18,30 @@ import {
   ChevronRightIcon,
   CopyIcon,
   DownloadIcon,
+  MessageCircleDashedIcon,
   MoreHorizontalIcon,
   PencilIcon,
   RefreshCwIcon,
   SquareIcon,
 } from "lucide-react";
 import type { FC } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { cn } from "@/lib/utils";
 import { ComposerAddAttachment, ComposerAttachments, UserMessageAttachments } from "./attachment";
 import { MarkdownText } from "./markdown-text";
@@ -81,14 +99,15 @@ const ThreadScrollToBottom: FC = () => {
 const ThreadWelcome: FC = () => {
   return (
     <div className="aui-thread-welcome-root mx-auto flex w-full max-w-(--thread-max-width) grow flex-col px-4">
-      <div className="my-auto">
-        <h1 className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-2xl font-medium tracking-tight duration-200">
-          Hello there!
-        </h1>
-        <p className="aui-thread-welcome-message-inner fade-in slide-in-from-bottom-1 animate-in fill-mode-both text-muted-foreground text-xl delay-75 duration-200">
-          How can I help you today?
-        </p>
-      </div>
+      <Empty className="aui-thread-welcome-message fade-in slide-in-from-bottom-1 animate-in fill-mode-both duration-200">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MessageCircleDashedIcon />
+          </EmptyMedia>
+          <EmptyTitle className="text-xl">Hello there!</EmptyTitle>
+          <EmptyDescription className="text-base">How can I help you today?</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
       <ThreadSuggestions />
     </div>
   );
@@ -96,7 +115,7 @@ const ThreadWelcome: FC = () => {
 
 const ThreadSuggestions: FC = () => {
   return (
-    <div className="aui-thread-welcome-suggestions mt-auto grid w-full gap-2 self-stretch pb-4 @md:grid-cols-2">
+    <div className="aui-thread-welcome-suggestions flex scroll-fade-x scrollbar-none gap-2 overflow-x-auto overscroll-x-contain pb-4 empty:hidden">
       <ThreadPrimitive.Suggestions
         components={{
           Suggestion: ThreadSuggestionItem,
@@ -108,37 +127,47 @@ const ThreadSuggestions: FC = () => {
 
 const ThreadSuggestionItem: FC = () => {
   return (
-    <div className="aui-thread-welcome-suggestion-display fade-in slide-in-from-bottom-2 animate-in fill-mode-both duration-200 nth-[n+3]:hidden @md:nth-[n+3]:block">
-      <SuggestionPrimitive.Trigger send asChild>
-        <Button
-          variant="ghost"
-          className="aui-thread-welcome-suggestion hover:bg-muted h-auto w-full flex-wrap items-start justify-start gap-1 rounded-2xl border px-4 py-3 text-left text-sm transition-colors @md:flex-col"
-        >
-          <span className="aui-thread-welcome-suggestion-text-1 font-medium">
-            <SuggestionPrimitive.Title />
-          </span>
-          <span className="aui-thread-welcome-suggestion-text-2 text-muted-foreground">
-            <SuggestionPrimitive.Description />
-          </span>
-        </Button>
-      </SuggestionPrimitive.Trigger>
-    </div>
+    <SuggestionPrimitive.Trigger send asChild>
+      <Button
+        variant="outline"
+        size="sm"
+        className="aui-thread-welcome-suggestion fade-in slide-in-from-bottom-2 animate-in fill-mode-both shrink-0 duration-200"
+      >
+        <SuggestionPrimitive.Title />
+      </Button>
+    </SuggestionPrimitive.Trigger>
   );
 };
+
+// `InputGroup` dims itself when any descendant is disabled, which includes the
+// Send button while the input is empty — so it would change fill as you type.
+// Keep a constant fill/opacity, and drop the focus ring (the border still
+// changes color on focus).
+const COMPOSER_INPUT_GROUP =
+  "rounded-2xl has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus-visible]:ring-0";
 
 const Composer: FC = () => {
   return (
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
-      <ComposerPrimitive.AttachmentDropzone className="aui-composer-attachment-dropzone border-input bg-background has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-ring/20 data-[dragging=true]:border-ring data-[dragging=true]:bg-accent/50 flex w-full flex-col rounded-2xl border px-1 pt-2 transition-shadow outline-none has-[textarea:focus-visible]:ring-2 data-[dragging=true]:border-dashed">
-        <ComposerAttachments />
-        <ComposerPrimitive.Input
-          placeholder="Send a message..."
-          className="aui-composer-input placeholder:text-muted-foreground mb-1 max-h-32 min-h-14 w-full resize-none bg-transparent px-4 pt-2 pb-3 text-sm outline-none focus-visible:ring-0"
-          rows={1}
-          autoFocus
-          aria-label="Message input"
-        />
-        <ComposerAction />
+      <ComposerPrimitive.AttachmentDropzone asChild>
+        <InputGroup
+          className={cn(
+            COMPOSER_INPUT_GROUP,
+            "aui-composer-attachment-dropzone bg-background dark:bg-background has-disabled:bg-background dark:has-disabled:bg-background data-[dragging=true]:border-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:border-dashed",
+          )}
+        >
+          <ComposerAttachments />
+          <ComposerPrimitive.Input asChild>
+            <InputGroupTextarea
+              placeholder="Send a message..."
+              className="aui-composer-input max-h-32 min-h-14 px-4 pt-3 text-sm"
+              rows={1}
+              autoFocus
+              aria-label="Message input"
+            />
+          </ComposerPrimitive.Input>
+          <ComposerAction />
+        </InputGroup>
       </ComposerPrimitive.AttachmentDropzone>
     </ComposerPrimitive.Root>
   );
@@ -146,72 +175,86 @@ const Composer: FC = () => {
 
 const ComposerAction: FC = () => {
   return (
-    <div className="aui-composer-action-wrapper relative mx-2 mb-2 flex items-center justify-between">
+    <InputGroupAddon align="block-end" className="aui-composer-action-wrapper">
       <ComposerAddAttachment />
       <AuiIf condition={(s) => !s.thread.isRunning}>
         <ComposerPrimitive.Send asChild>
-          <TooltipIconButton
-            tooltip="Send message"
-            side="bottom"
+          <InputGroupButton
             type="submit"
             variant="default"
-            size="icon"
-            className="aui-composer-send size-8 rounded-full"
+            size="icon-sm"
+            className="aui-composer-send ml-auto rounded-full"
             aria-label="Send message"
           >
-            <ArrowUpIcon className="aui-composer-send-icon size-4" />
-          </TooltipIconButton>
+            <ArrowUpIcon className="aui-composer-send-icon" />
+          </InputGroupButton>
         </ComposerPrimitive.Send>
       </AuiIf>
       <AuiIf condition={(s) => s.thread.isRunning}>
         <ComposerPrimitive.Cancel asChild>
-          <Button
-            type="button"
+          <InputGroupButton
             variant="default"
-            size="icon"
-            className="aui-composer-cancel size-8 rounded-full"
+            size="icon-sm"
+            className="aui-composer-cancel ml-auto rounded-full"
             aria-label="Stop generating"
           >
             <SquareIcon className="aui-composer-cancel-icon size-3 fill-current" />
-          </Button>
+          </InputGroupButton>
         </ComposerPrimitive.Cancel>
       </AuiIf>
-    </div>
+    </InputGroupAddon>
   );
 };
 
 const MessageError: FC = () => {
   return (
     <MessagePrimitive.Error>
-      <ErrorPrimitive.Root className="aui-message-error-root border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 mt-2 rounded-md border p-3 text-sm dark:text-red-200">
-        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2" />
+      <ErrorPrimitive.Root asChild>
+        <Alert variant="destructive" className="aui-message-error-root mt-2">
+          <AlertCircleIcon />
+          <AlertDescription>
+            <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2" />
+          </AlertDescription>
+        </Alert>
       </ErrorPrimitive.Root>
     </MessagePrimitive.Error>
   );
 };
 
+// Layout comes from shadcn `Message` / `Bubble`; state, parts and actions stay
+// assistant-ui primitives. The assistant reply is an unboxed (`ghost`) bubble
+// at full width so Markdown, tool cards and reasoning keep their own layout.
 const AssistantMessage: FC = () => {
   return (
     <MessagePrimitive.Root
-      className="aui-assistant-message-root fade-in slide-in-from-bottom-1 animate-in relative mx-auto w-full max-w-(--thread-max-width) py-3 duration-150"
+      className="aui-assistant-message-root fade-in slide-in-from-bottom-1 animate-in mx-auto w-full max-w-(--thread-max-width) px-2 py-3 duration-150"
       data-role="assistant"
     >
-      <div className="aui-assistant-message-content text-foreground px-2 leading-relaxed wrap-break-word">
-        <MessagePrimitive.Parts
-          components={{
-            Text: MarkdownText,
-            Reasoning,
-            ReasoningGroup,
-            tools: { Fallback: ToolFallback },
-          }}
-        />
-        <MessageError />
-      </div>
+      <Message align="start">
+        <MessageContent className="gap-1">
+          <Bubble variant="ghost" className="aui-assistant-message-bubble w-full">
+            <BubbleContent className="aui-assistant-message-content w-full overflow-visible text-foreground">
+              <MessagePrimitive.Parts
+                components={{
+                  Text: MarkdownText,
+                  Reasoning,
+                  ReasoningGroup,
+                  tools: { Fallback: ToolFallback },
+                }}
+              />
+              <MessageError />
+            </BubbleContent>
+          </Bubble>
 
-      <div className="aui-assistant-message-footer mt-1 ml-2 flex">
-        <BranchPicker />
-        <AssistantActionBar />
-      </div>
+          {/* `items-stretch` (not the default `items-center`): the action bar
+              floats (absolute) on earlier messages, and centering would lift it
+              half its height onto the content above. */}
+          <MessageFooter className="aui-assistant-message-footer items-stretch">
+            <BranchPicker />
+            <AssistantActionBar />
+          </MessageFooter>
+        </MessageContent>
+      </Message>
     </MessagePrimitive.Root>
   );
 };
@@ -265,21 +308,32 @@ const AssistantActionBar: FC = () => {
 const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
-      className="aui-user-message-root fade-in slide-in-from-bottom-1 animate-in mx-auto grid w-full max-w-(--thread-max-width) auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 py-3 duration-150 [&:where(>*)]:col-start-2"
+      className="aui-user-message-root fade-in slide-in-from-bottom-1 animate-in mx-auto w-full max-w-(--thread-max-width) px-2 py-3 duration-150"
       data-role="user"
     >
-      <UserMessageAttachments />
+      <Message align="end">
+        <MessageContent className="gap-2">
+          <UserMessageAttachments />
 
-      <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        <div className="aui-user-message-content bg-muted text-foreground rounded-2xl px-4 py-2.5 wrap-break-word">
-          <MessagePrimitive.Parts />
-        </div>
-        <div className="aui-user-action-bar-wrapper absolute top-1/2 left-0 -translate-x-full -translate-y-1/2 pr-2">
-          <UserActionBar />
-        </div>
-      </div>
+          <Bubble variant="muted" align="end" className="aui-user-message-bubble">
+            <BubbleContent className="aui-user-message-content text-foreground">
+              <MessagePrimitive.Parts />
+            </BubbleContent>
+            {/* Floats left of the bubble, as before, so it never shifts layout. */}
+            <div className="aui-user-action-bar-wrapper absolute top-1/2 left-0 -translate-x-full -translate-y-1/2 pr-2">
+              <UserActionBar />
+            </div>
+          </Bubble>
 
-      <BranchPicker className="aui-user-branch-picker col-span-full col-start-1 row-start-3 -mr-1 justify-end" />
+          {/* Only mount the footer when there is something in it, so a
+              single-branch message gets no extra gap. */}
+          <AuiIf condition={(s) => s.message.branchCount >= 2}>
+            <MessageFooter className="aui-user-message-footer px-0">
+              <BranchPicker className="aui-user-branch-picker mr-0" />
+            </MessageFooter>
+          </AuiIf>
+        </MessageContent>
+      </Message>
     </MessagePrimitive.Root>
   );
 };
@@ -303,21 +357,32 @@ const UserActionBar: FC = () => {
 const EditComposer: FC = () => {
   return (
     <MessagePrimitive.Root className="aui-edit-composer-wrapper mx-auto flex w-full max-w-(--thread-max-width) flex-col px-2 py-3">
-      <ComposerPrimitive.Root className="aui-edit-composer-root bg-muted ml-auto flex w-full max-w-[85%] flex-col rounded-2xl">
-        <ComposerPrimitive.Input
-          className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent p-4 text-sm outline-none"
-          autoFocus
-        />
-        <div className="aui-edit-composer-footer mx-3 mb-3 flex items-center gap-2 self-end">
-          <ComposerPrimitive.Cancel asChild>
-            <Button variant="ghost" size="sm">
-              Cancel
-            </Button>
-          </ComposerPrimitive.Cancel>
-          <ComposerPrimitive.Send asChild>
-            <Button size="sm">Update</Button>
-          </ComposerPrimitive.Send>
-        </div>
+      <ComposerPrimitive.Root className="aui-edit-composer-root ml-auto flex w-full max-w-[85%] flex-col">
+        <InputGroup
+          className={cn(
+            COMPOSER_INPUT_GROUP,
+            "bg-muted dark:bg-muted has-disabled:bg-muted dark:has-disabled:bg-muted",
+          )}
+        >
+          <ComposerPrimitive.Input asChild>
+            <InputGroupTextarea
+              className="aui-edit-composer-input text-foreground min-h-14 px-4 pt-3 text-sm"
+              autoFocus
+            />
+          </ComposerPrimitive.Input>
+          <InputGroupAddon align="block-end" className="aui-edit-composer-footer justify-end">
+            <ComposerPrimitive.Cancel asChild>
+              <InputGroupButton variant="ghost" size="sm">
+                Cancel
+              </InputGroupButton>
+            </ComposerPrimitive.Cancel>
+            <ComposerPrimitive.Send asChild>
+              <InputGroupButton variant="default" size="sm">
+                Update
+              </InputGroupButton>
+            </ComposerPrimitive.Send>
+          </InputGroupAddon>
+        </InputGroup>
       </ComposerPrimitive.Root>
     </MessagePrimitive.Root>
   );

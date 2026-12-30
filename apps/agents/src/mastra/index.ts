@@ -3,7 +3,6 @@ import { Mastra } from "@mastra/core/mastra";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
 import { PinoLogger } from "@mastra/loggers";
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
-import { PostgresStore } from "@mastra/pg";
 import { getAuthenticatedUser } from "@mastra/server/auth";
 import { activityPlannerAgent } from "./agents/activity-planner-agent";
 import { citySuggestionAgent } from "./agents/city-suggestion-agent";
@@ -16,6 +15,7 @@ import {
   toolCallAppropriatenessScorer,
   translationScorer,
 } from "./scorers/weather-scorer";
+import { storage } from "./storage";
 import { weatherWorkflow } from "./workflows/activity-planner";
 import { demoWorkflow } from "./workflows/demo-workflow";
 
@@ -23,10 +23,14 @@ export const mastra = new Mastra({
   workflows: { weatherWorkflow, demoWorkflow },
   agents: { weatherAgent, summarizerAgent, activityPlannerAgent, citySuggestionAgent },
   scorers: { toolCallAppropriatenessScorer, completenessScorer, translationScorer },
-  storage: new PostgresStore({
-    id: "mastra-storage",
-    connectionString: process.env.DATABASE_URL ?? "",
-  }),
+  bundler: {
+    // The output install runs outside this workspace, so it may use a newer global pnpm that
+    // fails on unapproved build scripts instead of skipping them.
+    pnpmWorkspaceSettings: {
+      allowBuilds: { esbuild: true, msw: false },
+    },
+  },
+  storage,
   server: {
     auth: process.env.ENABLE_AUTH === "true" ? new JwksAuth() : undefined,
     middleware: [

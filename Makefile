@@ -7,12 +7,14 @@
 #   make dev              — start everything (db, backend, frontend)
 #   make dev app=web      — start a single app (web|agents)
 #   make auth-db action=migrate env=prod  — manage the betterauth DB schema
+#   make mastra-prune-observability env=prod  — drop expired Mastra observability data
 #   make check            — lint + typecheck before committing
 #   make help             — show all available targets
 #
 # Parameterized targets:
 #   build/typecheck/dev   accept app=web|agents (omit to run across the workspace)
 #   auth-db               accepts action=migrate|generate|push|studio and env=local|prod
+#   mastra-prune-observability  requires env=local|prod
 # ──────────────────────────────────────────────────────────────
 
 .DEFAULT_GOAL := help
@@ -38,21 +40,21 @@ install: ## Install all dependencies (single workspace install)
 # ──────────────────────────────────────────────────────────────
 
 .PHONY: db
-db: ## Start PostgreSQL (Docker) — see db-down, db-reset, db-logs
+db: ## Start PostgreSQL instances (auth, mastra, observability) — see db-down, db-reset, db-logs
 	docker compose up -d
 
 .PHONY: db-down
-db-down: ## Stop PostgreSQL (Docker)
+db-down: ## Stop PostgreSQL instances (Docker)
 	docker compose down
 
 .PHONY: db-reset
-db-reset: ## Reset PostgreSQL (destroy volume and restart)
+db-reset: ## Reset all PostgreSQL instances (destroy volumes and restart)
 	docker compose down -v
 	docker compose up -d
 
 .PHONY: db-logs
-db-logs: ## Tail PostgreSQL logs
-	docker compose logs -f postgres
+db-logs: ## Tail logs for all PostgreSQL instances
+	docker compose logs -f
 
 # Manage the betterauth database schema (Drizzle, lives in apps/web).
 #   action = migrate | generate | push | studio   (REQUIRED)
@@ -92,6 +94,28 @@ ifeq ($(env),prod)
 	cd $(FRONTEND) && pnpm db:$(action):prod
 else
 	cd $(FRONTEND) && pnpm db:$(action)
+endif
+
+# Drop expired Mastra observability data (traces, logs, metrics, scores, feedback)
+# per the retention policy in apps/agents/src/mastra/storage.ts. Operator-only:
+# not exposed through the Mastra API or Studio, and never touches memory/threads.
+#   env = local | prod   (REQUIRED; prod runs over Tailscale and needs
+#         apps/agents/.env.prod-db)
+ifeq ($(MAKECMDGOALS),mastra-prune-observability)
+ifndef env
+$(error mastra-prune-observability requires env=local|prod)
+endif
+ifeq ($(filter $(env),local prod),)
+$(error invalid env='$(env)' — must be local or prod)
+endif
+endif
+
+.PHONY: mastra-prune-observability
+mastra-prune-observability: ## Drop expired Mastra observability data (env=local|prod — required)
+ifeq ($(env),prod)
+	cd $(BACKEND) && pnpm prune:observability:prod
+else
+	cd $(BACKEND) && pnpm prune:observability
 endif
 
 # ──────────────────────────────────────────────────────────────

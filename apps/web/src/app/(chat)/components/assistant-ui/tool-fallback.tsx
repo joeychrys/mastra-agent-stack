@@ -5,15 +5,25 @@ import {
   type ToolCallMessagePartStatus,
   useScrollLock,
 } from "@assistant-ui/react";
-import { AlertCircleIcon, CheckIcon, ChevronDownIcon, LoaderIcon, XCircleIcon } from "lucide-react";
+import { WrenchIcon } from "lucide-react";
 import { memo, useCallback, useRef, useState } from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from "@/components/ui/code-block";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
+import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 const ANIMATION_DURATION = 200;
 
 export type ToolFallbackRootProps = Omit<
-  React.ComponentProps<typeof Collapsible>,
+  React.ComponentProps<typeof TraceCollapsible>,
   "open" | "onOpenChange"
 > & {
   open?: boolean;
@@ -38,180 +48,159 @@ function ToolFallbackRoot({
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
-      if (!open) {
-        lockScroll();
-      }
-      if (!isControlled) {
-        setUncontrolledOpen(open);
-      }
+      if (!open) lockScroll();
+      if (!isControlled) setUncontrolledOpen(open);
       controlledOnOpenChange?.(open);
     },
     [lockScroll, isControlled, controlledOnOpenChange],
   );
 
   return (
-    <Collapsible
-      ref={collapsibleRef}
-      data-slot="tool-fallback-root"
-      open={isOpen}
-      onOpenChange={handleOpenChange}
-      className={cn(
-        "aui-tool-fallback-root group/tool-fallback-root w-full rounded-lg border py-3",
-        className,
-      )}
-      style={
-        {
-          "--animation-duration": `${ANIMATION_DURATION}ms`,
-        } as React.CSSProperties
-      }
-      {...props}
-    >
-      {children}
-    </Collapsible>
+    <Trace className="my-2">
+      <TraceCollapsible
+        ref={collapsibleRef}
+        open={isOpen}
+        onOpenChange={handleOpenChange}
+        className={cn("aui-tool-fallback-root", className)}
+        {...props}
+      >
+        {children}
+      </TraceCollapsible>
+    </Trace>
   );
 }
-
-type ToolStatus = ToolCallMessagePartStatus["type"];
-
-const statusIconMap: Record<ToolStatus, React.ElementType> = {
-  running: LoaderIcon,
-  complete: CheckIcon,
-  incomplete: XCircleIcon,
-  "requires-action": AlertCircleIcon,
-};
 
 function ToolFallbackTrigger({
   toolName,
   status,
+  isError = false,
   className,
   ...props
-}: React.ComponentProps<typeof CollapsibleTrigger> & {
+}: React.ComponentProps<typeof TraceCollapsibleTrigger> & {
   toolName: string;
   status?: ToolCallMessagePartStatus;
+  isError?: boolean;
 }) {
-  const statusType = status?.type ?? "complete";
-  const isRunning = statusType === "running";
   const isCancelled = status?.type === "incomplete" && status.reason === "cancelled";
-
-  const Icon = statusIconMap[statusType];
-  const label = isCancelled ? "Cancelled tool" : "Used tool";
+  const failed = !isCancelled && (isError || status?.type === "incomplete");
+  const isRunning = !failed && status?.type === "running";
+  const requiresAction = !failed && status?.type === "requires-action";
+  const label = isCancelled
+    ? "Cancelled"
+    : failed
+      ? "Failed"
+      : isRunning
+        ? "Running"
+        : requiresAction
+          ? "Waiting for action:"
+          : "Used";
 
   return (
-    <CollapsibleTrigger
-      data-slot="tool-fallback-trigger"
-      className={cn(
-        "aui-tool-fallback-trigger group/trigger flex w-full items-center gap-2 px-4 text-sm transition-colors",
-        className,
-      )}
-      {...props}
-    >
-      <Icon
-        data-slot="tool-fallback-trigger-icon"
-        className={cn(
-          "aui-tool-fallback-trigger-icon size-4 shrink-0",
-          isCancelled && "text-muted-foreground",
-          isRunning && "animate-spin",
-        )}
-      />
-      <span
-        data-slot="tool-fallback-trigger-label"
-        className={cn(
-          "aui-tool-fallback-trigger-label-wrapper relative inline-block grow text-left leading-none",
-          isCancelled && "text-muted-foreground line-through",
-        )}
+    <TraceCollapsibleTrigger className={cn("aui-tool-fallback-trigger", className)} {...props}>
+      <TraceLine
+        status={failed ? "error" : isRunning ? "running" : requiresAction ? "pending" : undefined}
+        className={cn(isCancelled && "opacity-60")}
       >
-        <span>
-          {label}: <b>{toolName}</b>
-        </span>
-        {isRunning && (
-          <span
-            aria-hidden
-            data-slot="tool-fallback-trigger-shimmer"
-            className="aui-tool-fallback-trigger-shimmer shimmer pointer-events-none absolute inset-0 motion-reduce:animate-none"
-          >
-            {label}: <b>{toolName}</b>
-          </span>
-        )}
-      </span>
-      <ChevronDownIcon
-        data-slot="tool-fallback-trigger-chevron"
-        className={cn(
-          "aui-tool-fallback-trigger-chevron size-4 shrink-0",
-          "transition-transform duration-(--animation-duration) ease-out",
-          "group-data-[state=closed]/trigger:-rotate-90",
-          "group-data-[state=open]/trigger:rotate-0",
-        )}
-      />
-    </CollapsibleTrigger>
+        <TraceIcon>
+          <WrenchIcon />
+        </TraceIcon>
+        <TraceTitle title={`${label} ${toolName}`}>
+          {label} {toolName}
+        </TraceTitle>
+      </TraceLine>
+    </TraceCollapsibleTrigger>
   );
 }
 
 function ToolFallbackContent({
   className,
-  children,
   ...props
-}: React.ComponentProps<typeof CollapsibleContent>) {
+}: React.ComponentProps<typeof TraceCollapsibleContent>) {
   return (
-    <CollapsibleContent
-      data-slot="tool-fallback-content"
-      className={cn(
-        "aui-tool-fallback-content relative overflow-hidden text-sm outline-none",
-        "group/collapsible-content ease-out",
-        "data-[state=closed]:animate-collapsible-up",
-        "data-[state=open]:animate-collapsible-down",
-        "data-[state=closed]:fill-mode-forwards",
-        "data-[state=closed]:pointer-events-none",
-        "data-[state=open]:duration-(--animation-duration)",
-        "data-[state=closed]:duration-(--animation-duration)",
-        className,
-      )}
+    <TraceCollapsibleContent
+      className={cn("aui-tool-fallback-content flex flex-col gap-2", className)}
       {...props}
-    >
-      <div className="mt-3 flex flex-col gap-2 border-t pt-2">{children}</div>
-    </CollapsibleContent>
+    />
   );
 }
 
 function ToolFallbackArgs({
+  args,
   argsText,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
+  args?: unknown;
   argsText?: string;
 }) {
-  if (!argsText) return null;
+  if (args === undefined && !argsText) return null;
 
   return (
-    <div
-      data-slot="tool-fallback-args"
-      className={cn("aui-tool-fallback-args px-4", className)}
+    <ToolFallbackDetails
+      label="Input"
+      value={args ?? argsText}
+      language="json"
+      className={cn("aui-tool-fallback-args", className)}
       {...props}
-    >
-      <pre className="aui-tool-fallback-args-value whitespace-pre-wrap">{argsText}</pre>
+    />
+  );
+}
+
+function ToolFallbackDetails({
+  label,
+  value,
+  language,
+  isError = false,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  label: string;
+  value: unknown;
+  language?: string;
+  isError?: boolean;
+}) {
+  const isText = typeof value === "string";
+  const code = isText ? value : (JSON.stringify(value, null, 2) ?? String(value));
+  // Errors stay plain so the destructive tone is not overridden by token colors.
+  const lines = useHighlightedCode(
+    code,
+    isError ? "text" : (language ?? (isText ? "text" : "json")),
+  );
+
+  return (
+    <div className={cn("min-w-0 space-y-1", className)} {...props}>
+      <p className={cn("text-xs font-medium", isError && "text-destructive")}>{label}</p>
+      <CodeBlock size="sm" variant={isError ? "destructive" : "default"}>
+        <CodeBlockContent wrap aria-label={`Tool ${label.toLowerCase()}`} className="max-h-64">
+          {lines.map((line, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional and append-only
+            <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          ))}
+        </CodeBlockContent>
+      </CodeBlock>
     </div>
   );
 }
 
 function ToolFallbackResult({
   result,
+  isError = false,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
   result?: unknown;
+  isError?: boolean;
 }) {
   if (result === undefined) return null;
 
   return (
-    <div
-      data-slot="tool-fallback-result"
-      className={cn("aui-tool-fallback-result border-t border-dashed px-4 pt-2", className)}
+    <ToolFallbackDetails
+      label={isError ? "Error" : "Output"}
+      value={result}
+      isError={isError}
+      className={cn("aui-tool-fallback-result", className)}
       {...props}
-    >
-      <p className="aui-tool-fallback-result-header font-semibold">Result:</p>
-      <pre className="aui-tool-fallback-result-content whitespace-pre-wrap">
-        {typeof result === "string" ? result : JSON.stringify(result, null, 2)}
-      </pre>
-    </div>
+    />
   );
 }
 
@@ -224,59 +213,62 @@ function ToolFallbackError({
 }) {
   if (status?.type !== "incomplete") return null;
 
-  const error = status.error;
-  const errorText = error ? (typeof error === "string" ? error : JSON.stringify(error)) : null;
-
-  if (!errorText) return null;
-
   const isCancelled = status.reason === "cancelled";
-  const headerText = isCancelled ? "Cancelled reason:" : "Error:";
+  const error = status.error ?? (isCancelled ? undefined : "The tool did not complete.");
+  if (error === undefined) return null;
 
   return (
-    <div
-      data-slot="tool-fallback-error"
-      className={cn("aui-tool-fallback-error px-4", className)}
+    <ToolFallbackDetails
+      label={isCancelled ? "Cancellation reason" : "Error"}
+      value={error}
+      isError={!isCancelled}
+      className={cn("aui-tool-fallback-error", className)}
       {...props}
-    >
-      <p className="aui-tool-fallback-error-header text-muted-foreground font-semibold">
-        {headerText}
-      </p>
-      <p className="aui-tool-fallback-error-reason text-muted-foreground">{errorText}</p>
-    </div>
+    />
   );
 }
 
-const ToolFallbackImpl: ToolCallMessagePartComponent = ({ toolName, argsText, result, status }) => {
-  const isCancelled = status?.type === "incomplete" && status.reason === "cancelled";
+const ToolFallbackImpl: ToolCallMessagePartComponent = ({
+  toolName,
+  args,
+  argsText,
+  result,
+  status,
+  isError,
+}) => {
+  const isCancelled = status.type === "incomplete" && status.reason === "cancelled";
+  const failed = !isCancelled && (isError === true || status.type === "incomplete");
+  const [expansion, setExpansion] = useState<{ failed: boolean; open: boolean } | null>(null);
+  // A newly failed call opens even if it was collapsed while running. After
+  // that, user toggles take precedence, including on restored failed calls.
+  const open = expansion?.failed === failed ? expansion.open : failed;
 
   return (
-    <ToolFallbackRoot className={cn(isCancelled && "border-muted-foreground/30 bg-muted/30")}>
-      <ToolFallbackTrigger toolName={toolName} status={status} />
+    <ToolFallbackRoot open={open} onOpenChange={(open) => setExpansion({ failed, open })}>
+      <ToolFallbackTrigger toolName={toolName} status={status} isError={isError} />
       <ToolFallbackContent>
-        <ToolFallbackError status={status} />
-        <ToolFallbackArgs argsText={argsText} className={cn(isCancelled && "opacity-60")} />
-        {!isCancelled && <ToolFallbackResult result={result} />}
+        {(!isError || result === undefined) && <ToolFallbackError status={status} />}
+        <ToolFallbackArgs
+          args={status.type === "running" || status.type === "incomplete" ? undefined : args}
+          argsText={argsText}
+          className={cn(isCancelled && "opacity-60")}
+        />
+        {!isCancelled && <ToolFallbackResult result={result} isError={isError} />}
       </ToolFallbackContent>
     </ToolFallbackRoot>
   );
 };
 
-const ToolFallback = memo(ToolFallbackImpl) as unknown as ToolCallMessagePartComponent & {
-  Root: typeof ToolFallbackRoot;
-  Trigger: typeof ToolFallbackTrigger;
-  Content: typeof ToolFallbackContent;
-  Args: typeof ToolFallbackArgs;
-  Result: typeof ToolFallbackResult;
-  Error: typeof ToolFallbackError;
-};
+const ToolFallback = Object.assign(memo(ToolFallbackImpl), {
+  Root: ToolFallbackRoot,
+  Trigger: ToolFallbackTrigger,
+  Content: ToolFallbackContent,
+  Args: ToolFallbackArgs,
+  Result: ToolFallbackResult,
+  Error: ToolFallbackError,
+});
 
 ToolFallback.displayName = "ToolFallback";
-ToolFallback.Root = ToolFallbackRoot;
-ToolFallback.Trigger = ToolFallbackTrigger;
-ToolFallback.Content = ToolFallbackContent;
-ToolFallback.Args = ToolFallbackArgs;
-ToolFallback.Result = ToolFallbackResult;
-ToolFallback.Error = ToolFallbackError;
 
 export {
   ToolFallback,
