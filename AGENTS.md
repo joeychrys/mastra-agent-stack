@@ -12,7 +12,9 @@ pnpm workspace monorepo with Turborepo for task orchestration. Package manager: 
 | `apps/web/`             | `@repo/web`           | Next.js 16 + assistant-ui chat (React 19)   | Node >= 18    |
 | `packages/aui-mastra/`  | `@repo/aui-mastra`    | assistant-ui ↔ Mastra runtime glue (threads, memory) | —    |
 
-Root `docker-compose.yml` runs PostgreSQL 16 (`localhost:5432`, `user`/`password`) with two databases: `mastra` (agents) and `betterauth` (web). Root `Makefile` has shortcuts — run `make help`.
+Root `docker-compose.yml` runs three PostgreSQL 16 instances (`user`/`password`), one per concern, mirroring production: `betterauth` (web, `localhost:5432`), `mastra` (agents storage, `localhost:5433`), and `mastra_observability` (agents traces/logs/metrics/scores, `localhost:5434`). Root `Makefile` has shortcuts — run `make help`.
+
+The agents app uses `PostgresStoreVNext`, defined in `src/mastra/storage.ts` and imported by `src/mastra/index.ts`: `DATABASE_URL` → the `mastra` instance, `OBSERVABILITY_DATABASE_URL` → the observability instance (required — never point it at the `mastra` instance). Observability retention (`observabilityRetention`, `maxAge` per signal) also lives in `storage.ts`; it only takes effect when an operator runs `make mastra-prune-observability env=local|prod` (`apps/agents/scripts/prune-observability.ts`). Pruning is deliberately **not** a Mastra workflow, scheduled workflow, or API route — any authenticated user can start registered workflows, so never move it onto the server.
 
 ## Commands
 
@@ -67,6 +69,8 @@ make db-reset         # destroy + restart PostgreSQL
 make auth-db action=migrate env=local  # migrate the betterauth DB schema (local)
 make auth-db action=migrate env=prod   # migrate betterauth DB on prod over Tailscale
 make auth-db action=studio  env=prod   # open Drizzle Studio against prod
+make mastra-prune-observability env=local  # drop expired observability data (local)
+make mastra-prune-observability env=prod   # same, against prod over Tailscale (needs apps/agents/.env.prod-db)
 ```
 
 The `auth-db` target manages the `betterauth` database schema (Drizzle, in

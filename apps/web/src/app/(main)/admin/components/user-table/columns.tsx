@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { User } from "@/lib/types";
 
+import type { UserTableFeatures } from "./data-table";
+
 // This is a client component, but columns need to be defined outside the component
 // We'll create a function that returns the columns with the necessary handlers
 export const getColumns = (
@@ -25,7 +27,7 @@ export const getColumns = (
   handleBanUser: (id: string) => void,
   handleUnbanUser: (id: string) => Promise<void>,
   isLoading?: string,
-): ColumnDef<User>[] => [
+): ColumnDef<UserTableFeatures, User>[] => [
   {
     header: "User",
     accessorKey: "name",
@@ -162,7 +164,7 @@ export const getColumns = (
 ];
 
 // Default export for backward compatibility
-export const columns: ColumnDef<User>[] = [
+export const columns: ColumnDef<UserTableFeatures, User>[] = [
   {
     header: "Name",
     accessorKey: "name",

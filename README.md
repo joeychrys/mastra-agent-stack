@@ -10,10 +10,13 @@ A full-stack AI agent application with a Mastra-powered backend and a Next.js ch
 | `apps/web/`              | `@repo/web`          | Next.js web app with chat UI   | Next.js 16, React 19, assistant-ui, Tailwind v4  |
 | `packages/aui-mastra/`   | `@repo/aui-mastra`   | assistant-ui ↔ Mastra runtime glue | TypeScript, assistant-ui, TanStack Query     |
 
-A shared `docker-compose.yml` runs a local PostgreSQL 16 instance with two databases:
+A shared `docker-compose.yml` runs three local PostgreSQL 16 instances, one per concern (the same split as production):
 
-- **`mastra`** — agent storage (threads, memory, tool state)
-- **`betterauth`** — user auth and sessions (Better Auth + Drizzle ORM)
+| Instance                 | Database               | Port   | Used for                                                     |
+| ------------------------ | ---------------------- | ------ | ------------------------------------------------------------ |
+| `postgres_auth`          | `betterauth`           | `5432` | User auth and sessions (Better Auth + Drizzle ORM)           |
+| `postgres_mastra`        | `mastra`               | `5433` | Agent storage (threads, memory, workflow state)              |
+| `postgres_observability` | `mastra_observability` | `5434` | Mastra observability (traces, logs, metrics, scores, feedback) |
 
 ## Prerequisites
 
@@ -37,7 +40,7 @@ make dev
 
 This starts:
 
-- **PostgreSQL** on `localhost:5432`
+- **PostgreSQL** on `localhost:5432` (auth), `5433` (mastra), `5434` (observability)
 - **Mastra Studio** on `localhost:4111` (agent playground and debugging)
 - **Next.js dev server** on `localhost:3000`
 
@@ -50,11 +53,12 @@ make install                          # install all dependencies
 make dev                              # start db + backend + frontend
 make dev app=web                      # start a single app (web | agents)
 make stop                             # stop Docker services
-make db-reset                         # destroy and recreate PostgreSQL volume
+make db-reset                         # destroy and recreate all PostgreSQL volumes
 make auth-db action=migrate  env=local  # migrate the betterauth DB (local)
 make auth-db action=generate env=local  # generate migration files from schema
 make auth-db action=migrate  env=prod   # migrate betterauth DB on prod (Tailscale)
 make auth-db action=studio   env=prod   # open Drizzle Studio against prod
+make mastra-prune-observability env=prod  # drop expired Mastra observability data (Tailscale)
 make lint                             # lint + format check (Biome)
 make fix                              # auto-fix lint + format issues
 make typecheck                        # type-check all projects (turbo, cached)
@@ -154,7 +158,8 @@ cp apps/web/.env.example apps/web/.env
 | Variable       | Purpose                          |
 | -------------- | -------------------------------- |
 | `OPENAI_API_KEY` | OpenAI model provider key      |
-| `DATABASE_URL`   | PostgreSQL connection (mastra db) |
+| `DATABASE_URL`   | PostgreSQL connection (mastra instance) |
+| `OBSERVABILITY_DATABASE_URL` | PostgreSQL connection (observability instance, required) |
 | `JWKS_URL`       | Better Auth JWKS endpoint      |
 | `JWT_ISSUER`     | JWT issuer URL                 |
 | `JWT_AUDIENCE`   | JWT audience URL               |
@@ -239,6 +244,50 @@ directory (where `drizzle.config.ts`, the schema, and the versioned SQL in
 > columns without a migration file. Run migrations **before** deploying an image that
 > expects the new schema.
 
+### Mastra Storage and Observability
+
+The agents app uses `PostgresStoreVNext` from `@mastra/pg`, which writes to two
+separate PostgreSQL instances:
+
+- `DATABASE_URL` → the **mastra** instance (threads, memory, workflow state)
+- `OBSERVABILITY_DATABASE_URL` → the **observability** instance (traces, logs,
+  metrics, scores, feedback — what Studio's Metrics, Logs and Scores tabs read)
+
+Both schemas are created and managed by Mastra on startup; there are no Drizzle
+migrations for them. Observability tables are day-partitioned and insert-only.
+Mastra recommends a dedicated instance for them in production so this write
+load never competes with application data.
+
+**Production setup:** provision a third PostgreSQL instance (alongside auth and
+mastra) with a `mastra_observability` database, then set
+`OBSERVABILITY_DATABASE_URL` on the agents service and redeploy. The variable is
+required; do not point it at the mastra instance.
+
+**Retention:** per-signal `maxAge` policies (spans/metrics 30d, logs 14d,
+scores/feedback 90d) live in `apps/agents/src/mastra/storage.ts`. Mastra never
+prunes on its own, so expired data stays until an operator runs:
+
+```bash
+make mastra-prune-observability env=local   # local observability instance
+make mastra-prune-observability env=prod    # prod, over Tailscale
+```
+
+This drops whole day partitions older than each signal's `maxAge` (partitions
+are UTC days) and prints the rows dropped per table. It only touches the
+observability domain — never memory, threads, or workflow data — and it is
+deliberately **not** a Mastra workflow or API route, so no app user can trigger
+it. Running it occasionally (for example monthly) is enough; a backlog is
+cleared in one run.
+
+**One-time prod setup:** copy the template and fill in both production
+connection strings (Tailscale host names or `100.x.y.z` IPs):
+
+```bash
+cp apps/agents/.env.prod-db.example apps/agents/.env.prod-db
+```
+
+`apps/agents/.env.prod-db` is gitignored — never commit it.
+
 ### Linting and Formatting
 
 A Husky + lint-staged pre-commit hook runs Biome on staged files automatically. To run manually:
@@ -255,7 +304,7 @@ make typecheck      # type-check all projects (cached via Turborepo)
 - [Mastra](https://mastra.ai) — AI agent framework
 - TypeScript (strict, ES2022, ESM)
 - Zod — runtime schema validation
-- PostgreSQL 16 — agent storage
+- PostgreSQL 16 — agent storage and observability (separate instances)
 
 **Frontend**
 - [Next.js 16](https://nextjs.org) with Turbopack
@@ -273,7 +322,7 @@ make typecheck      # type-check all projects (cached via Turborepo)
 - [Turborepo](https://turbo.build) — build orchestration and caching
 - Biome — linting and formatting
 - Husky + lint-staged — pre-commit hooks
-- Docker Compose — local PostgreSQL
+- Docker Compose — local PostgreSQL (auth, mastra, observability instances)
 
 ## License
 

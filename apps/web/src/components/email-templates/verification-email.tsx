@@ -1,15 +1,5 @@
-import {
-  Body,
-  Button,
-  Container,
-  Head,
-  Heading,
-  Html,
-  Link,
-  Preview,
-  Text,
-} from "@react-email/components";
 import type * as React from "react";
+import { Body, Button, Container, Head, Heading, Html, Link, Preview, Text } from "react-email";
 
 import type { EmailTemplateProps } from "@/lib/types";
 

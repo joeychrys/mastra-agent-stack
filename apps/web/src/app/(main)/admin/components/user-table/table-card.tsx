@@ -230,7 +230,7 @@ export function TableCard({ data, totalRows, pagination, onPaginationChange }: T
                       mode="single"
                       selected={banForm.expirationDate}
                       onSelect={(date) => setBanForm({ ...banForm, expirationDate: date })}
-                      initialFocus
+                      autoFocus
                       disabled={(date) => date < new Date()}
                     />
                   </PopoverContent>

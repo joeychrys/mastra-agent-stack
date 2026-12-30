@@ -6,7 +6,6 @@ import {
   CloudRainIcon,
   CloudSnowIcon,
   DropletsIcon,
-  LoaderIcon,
   MapPinIcon,
   SnowflakeIcon,
   SunIcon,
@@ -14,20 +13,21 @@ import {
   WindIcon,
   ZapIcon,
 } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { cn } from "@/lib/utils";
 
 /**
  * Output of the backend `weatherTool` (apps/agents weather-tool `outputSchema`).
  * Presentation-owned: the tool result arrives as untyped JSON at runtime, so
  * this type only describes what the card renders — the `render` guard below
- * skips results that don't look like weather data.
+ * validates results before showing the card.
  */
 type WeatherResult = {
   temperature: number;
   feelsLike: number;
   humidity: number;
   windSpeed: number;
-  windGust: number;
   conditions: string;
   location: string;
 };
@@ -48,26 +48,29 @@ function WeatherIcon({ conditions, className }: { conditions?: string; className
   return <CloudIcon className={className} />;
 }
 
-function WeatherCardLoading() {
+function isWeatherResult(result: unknown): result is WeatherResult {
+  if (!result || typeof result !== "object") return false;
   return (
-    <div className="bg-card my-2 w-full max-w-sm animate-pulse rounded-xl border p-5">
-      <div className="text-muted-foreground flex items-center gap-2">
-        <LoaderIcon className="size-4 animate-spin" />
-        <span className="text-sm">Fetching weather data...</span>
-      </div>
-    </div>
+    "location" in result &&
+    typeof result.location === "string" &&
+    "conditions" in result &&
+    typeof result.conditions === "string" &&
+    ["temperature", "feelsLike", "humidity", "windSpeed"].every((key) => {
+      const value: unknown = Reflect.get(result, key);
+      return typeof value === "number" && Number.isFinite(value);
+    })
   );
 }
 
 function WeatherCard({ data }: { data: WeatherResult }) {
   return (
-    <div className="bg-card my-2 w-full max-w-sm overflow-hidden rounded-xl border shadow-sm">
-      <div className="bg-linear-to-br from-sky-500/10 to-blue-500/10 px-5 pt-4 pb-3 dark:from-sky-500/5 dark:to-blue-500/5">
+    <Card className="w-full max-w-sm gap-0 py-0 shadow-sm">
+      <CardHeader className="block bg-linear-to-br from-sky-500/10 to-blue-500/10 px-5 pt-4 pb-3 dark:from-sky-500/5 dark:to-blue-500/5">
         <div className="flex items-start justify-between">
           <div>
             <div className="text-muted-foreground flex items-center gap-1.5">
               <MapPinIcon className="size-3.5" />
-              <span className="text-sm font-medium">{data.location}</span>
+              <CardTitle className="text-sm">{data.location}</CardTitle>
             </div>
             <div className="mt-1 flex items-baseline gap-1">
               <span className="text-foreground text-4xl font-semibold tracking-tight">
@@ -81,15 +84,15 @@ function WeatherCard({ data }: { data: WeatherResult }) {
             className="size-10 text-sky-500 dark:text-sky-400"
           />
         </div>
-        <p className="text-muted-foreground mt-0.5 text-sm">{data.conditions}</p>
-      </div>
+        <CardDescription className="mt-0.5">{data.conditions}</CardDescription>
+      </CardHeader>
 
-      <div className="grid grid-cols-3 divide-x border-t px-1 py-3 text-center">
+      <CardContent className="grid grid-cols-3 divide-x border-t px-1 py-3 text-center">
         <Stat icon={ThermometerIcon} label="Feels like" value={`${Math.round(data.feelsLike)}°`} />
         <Stat icon={DropletsIcon} label="Humidity" value={`${data.humidity}%`} />
         <Stat icon={WindIcon} label="Wind" value={`${Math.round(data.windSpeed)} km/h`} />
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -114,12 +117,49 @@ function Stat({
 }
 
 const WeatherToolRender: ToolCallMessagePartComponent<{ location: string }, WeatherResult> = ({
+  args,
   result,
   status,
+  isError,
 }) => {
-  if (status.type === "running") return <WeatherCardLoading />;
-  if (!result?.location) return null;
-  return <WeatherCard data={result} />;
+  const isCancelled = status.type === "incomplete" && status.reason === "cancelled";
+  const hasFailed = !isCancelled && (isError || status.type === "incomplete");
+  const data = !hasFailed && !isCancelled && isWeatherResult(result) ? result : null;
+  const isRunning = !data && !hasFailed && status.type === "running";
+  const requiresAction = !data && status.type === "requires-action";
+  const failed = hasFailed || (!data && !isRunning && !isCancelled && !requiresAction);
+  const location = data?.location || (typeof args.location === "string" ? args.location : "");
+  const label = isCancelled
+    ? "Weather lookup cancelled"
+    : failed
+      ? "Couldn't fetch weather"
+      : isRunning
+        ? "Fetching weather"
+        : requiresAction
+          ? "Weather lookup waiting for action"
+          : "Fetched weather";
+  const title = `${label}${location ? ` for ${location}` : ""}`;
+  const error = status.type === "incomplete" ? status.error : result;
+  const errorMessage =
+    typeof error === "string" && error.trim()
+      ? error
+      : "Weather data is unavailable. Please try again.";
+
+  return (
+    <Trace className="my-2" aria-live="polite">
+      <TraceLine
+        status={failed ? "error" : isRunning ? "running" : requiresAction ? "pending" : undefined}
+        className={cn(isCancelled && "opacity-60")}
+      >
+        <TraceIcon>
+          <CloudIcon />
+        </TraceIcon>
+        <TraceTitle title={title}>{title}</TraceTitle>
+      </TraceLine>
+      {data && <WeatherCard data={data} />}
+      {failed && <p className="text-destructive text-sm">{errorMessage}</p>}
+    </Trace>
+  );
 };
 
 /**

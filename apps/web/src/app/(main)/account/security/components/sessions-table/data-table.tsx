@@ -1,6 +1,14 @@
 "use client";
 
-import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import {
+  type ColumnDef,
+  columnVisibilityFeature,
+  flexRender,
+  type RowData,
+  rowSelectionFeature,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
 
 import {
   Table,
@@ -11,16 +19,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+const features = tableFeatures({ columnVisibilityFeature, rowSelectionFeature });
+
+export type SessionsTableFeatures = typeof features;
+
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<SessionsTableFeatures, TData>[];
   data: TData[];
 }
 
-export function DataTable<TData, TValue>({ columns, data }: DataTableProps<TData, TValue>) {
-  const table = useReactTable({
+export function DataTable<TData extends RowData>({ columns, data }: DataTableProps<TData>) {
+  const table = useTable({
+    features,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   return (

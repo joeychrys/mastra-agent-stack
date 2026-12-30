@@ -2,11 +2,15 @@
 
 import {
   type ColumnDef,
+  columnVisibilityFeature,
   flexRender,
-  getCoreRowModel,
   type OnChangeFn,
   type PaginationState,
-  useReactTable,
+  type RowData,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -28,8 +32,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+const features = tableFeatures({
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+});
+
+export type UserTableFeatures = typeof features;
+
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<UserTableFeatures, TData>[];
   data: TData[];
   pageCount?: number;
   totalRows?: number;
@@ -37,14 +49,14 @@ interface DataTableProps<TData, TValue> {
   pagination?: PaginationState;
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData>({
   columns,
   data,
   pageCount,
   totalRows,
   onPaginationChange,
   pagination,
-}: DataTableProps<TData, TValue>) {
+}: DataTableProps<TData>) {
   // Local pagination state if not provided
   const [localPagination, setLocalPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -55,10 +67,10 @@ export function DataTable<TData, TValue>({
   const paginationState = pagination || localPagination;
   const setPagination = onPaginationChange || setLocalPagination;
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     manualPagination: true, // Tell the table we're handling pagination manually
     pageCount: pageCount ?? Math.ceil((totalRows ?? data.length) / paginationState.pageSize),
     state: {
@@ -130,7 +142,7 @@ export function DataTable<TData, TValue>({
           </Button>
 
           <div className="flex items-center gap-1 text-sm">
-            <span className="font-medium">{table.getState().pagination.pageIndex + 1}</span>
+            <span className="font-medium">{table.state.pagination.pageIndex + 1}</span>
             <span className="text-muted-foreground">of</span>
             <span className="font-medium">{table.getPageCount()}</span>
           </div>
@@ -146,7 +158,7 @@ export function DataTable<TData, TValue>({
           </Button>
 
           <Select
-            value={table.getState().pagination.pageSize.toString()}
+            value={table.state.pagination.pageSize.toString()}
             onValueChange={(value) => {
               table.setPageSize(Number(value));
             }}
