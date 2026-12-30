@@ -6,7 +6,9 @@ import { UAParser } from "ua-parser-js";
 
 import type { Session } from "@/lib/types";
 
-export const columns: ColumnDef<Session["session"]>[] = [
+import type { SessionsTableFeatures } from "./data-table";
+
+export const columns: ColumnDef<SessionsTableFeatures, Session["session"]>[] = [
   {
     header: "Device",
     id: "user-agent",

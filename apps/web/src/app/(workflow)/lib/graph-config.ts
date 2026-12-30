@@ -16,7 +16,7 @@ export type CanvasConfig = {
   nodeSpacingX: number;
   /** Vertical gap between rows. */
   rowSpacingY: number;
-  /** Margin around the graph when fitting the view. */
+  /** Margin around the graph when fitting the view, as a fraction of the graph size (0.3 = 30%). */
   fitViewPadding: number;
   /** Caps how far fitView zooms IN (React Flow's default is 2x). */
   fitViewMaxZoom: number;
@@ -28,6 +28,13 @@ export type CanvasConfig = {
    */
   nodesDraggable: boolean;
 };
+
+/**
+ * React Flow 13 reads unitless padding as pixels, so convert the fraction to
+ * the equivalent percentage of the viewport per side.
+ */
+export const toFitViewPadding = (fraction: number): `${number}%` =>
+  `${(1 - 1 / (1 + fraction)) * 50}%`;
 
 /** Id of the synthetic input node that always leads the graph. */
 export const INPUT_NODE_ID = "__input__";

@@ -12,7 +12,6 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { useTheme } from "next-themes";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -25,6 +24,7 @@ import {
   CENTER_X,
   FALLBACK_NODE_HEIGHT,
   INPUT_NODE_ID,
+  toFitViewPadding,
 } from "../lib/graph-config";
 import type { WorkflowData, WorkflowStepResult } from "../lib/types";
 import { InputNode, type InputNodeType } from "./input-node";
@@ -120,15 +120,9 @@ function WorkflowGraphInner({
   const { fitView } = useReactFlow();
 
   const fitViewOptions = useMemo(
-    () => ({ padding: canvas.fitViewPadding, maxZoom: canvas.fitViewMaxZoom }),
+    () => ({ padding: toFitViewPadding(canvas.fitViewPadding), maxZoom: canvas.fitViewMaxZoom }),
     [canvas.fitViewPadding, canvas.fitViewMaxZoom],
   );
-
-  // Follow the app's theme (next-themes), NOT the OS: `resolvedTheme` is the
-  // mode the app is actually rendering ("system" already resolved). Fall back
-  // to dark pre-hydration to match the app's defaultTheme.
-  const { resolvedTheme } = useTheme();
-  const colorMode = resolvedTheme === "light" ? "light" : "dark";
 
   // Flat steps in execution order, and conditional-branch siblings per step
   // (used to derive the client-side "skipped" status).
@@ -342,7 +336,6 @@ function WorkflowGraphInner({
       edges={edges}
       onNodesChange={onNodesChange}
       nodeTypes={nodeTypes}
-      colorMode={colorMode}
       nodesDraggable={canvas.nodesDraggable}
       nodesConnectable={false}
       elementsSelectable={true}
